@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Gelişmiş Otobüs Simülatörü</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: sans-serif; user-select: none; background: #445566; }
+        canvas { display: block; }
+        
+        /* Giriş Ekranı */
+        #giris-ekrani {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; color: white;
+        }
+        .buton {
+            padding: 15px 40px; margin: 10px; font-size: 22px; cursor: pointer;
+            border: none; border-radius: 25px; background: #111; color: white;
+            font-weight: bold; transition: 0.2s; display: flex; align-items: center; gap: 10px;
+        }
+        .buton:hover { background: #444; transform: scale(1.05); }
+
+        /* Gelişmiş Gösterge Paneli */
+        #gosterge-paneli {
+            position: fixed; top: 20px; left: 20px; color: white;
+            font-size: 16px; font-weight: bold; background: rgba(0,0,0,0.85);
+            padding: 15px; border-radius: 10px; z-index: 5; min-width: 220px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        #bakiye-alani { font-size: 20px; color: #2ecc71; margin-top: 5px; position: relative; }
+        #animasyonlu-para { position: absolute; left: 120px; top: 0; color: #e74c3c; font-size: 20px; opacity: 0; transition: opacity 0.3s; font-weight: bold; }
+        
+        /* Sağdaki Dinamik Benzin Uyarısı */
+        #benzin-uyarisi {
+            position: fixed; top: 100px; right: 20px; color: #fff; background: rgba(231, 76, 60, 0.9);
+            padding: 15px 20px; border-radius: 8px; font-weight: bold; font-size: 16px; z-index: 5;
+            display: none; box-shadow: 0 4px 15px rgba(231, 76, 60, 0.5); width: 250px; text-align: center;
+            animation: yanipSon 1s infinite alternate;
+        }
+        @keyframes yanipSon {
+            from { opacity: 0.5; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1.02); }
+        }
+
+        /* Araç Kontrol Tuşları */
+        #arac-kontrolleri {
+            position: fixed; top: 20px; left: 260px; display: flex; gap: 10px; z-index: 5;
+        }
+        .arac-btn {
+            background: rgba(0,0,0,0.8); color: white; border: 1px solid #555;
+            padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold;
+        }
+        .arac-btn:active, .arac-btn.aktif { background: #f1c40f; color: black; }
+
+        /* GPS ve Asistan Konteyner Yapısı */
+        #harita-ust-yazi {
+            position: fixed; top: 15px; right: 65px; color: #2ecc71; font-weight: bold; font-size: 18px; z-index: 6; text-shadow: 1px 1px 2px black;
+        }
+        #harita-konteyner {
+            position: fixed; top: 40px; right: 20px; width: 140px; height: 140px;
+            background: rgba(30,30,30,0.9); border: 3px solid #fff; border-radius: 50%; z-index: 5;
+            overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        #harita-canvas { width: 100%; height: 100%; }
+
+        /* Asistan Paneli */
+        #asistan-paneli {
+            position: fixed; top: 40px; right: 175px; width: 180px; background: rgba(0, 0, 0, 0.85);
+            border-left: 4px solid #3498db; padding: 10px; border-radius: 5px; color: white; z-index: 5; font-size: 13px;
+        }
+        .asistan-baslik { font-weight: bold; color: #3498db; margin-bottom: 5px; font-size: 14px; }
+        .asistan-uyari { color: #f1c40f; font-weight: bold; margin-top: 3px; }
+
+        /* Tepki Efektleri */
+        #tepki-ekrani {
+            position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 80px; z-index: 20; pointer-events: none; opacity: 0; transition: transform 0.5s, opacity 0.3s;
+        }
+
+        /* Mobil Arayüz */
+        #mobil-arayuz { position: fixed; bottom: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 10; }
+        .kontrol-butonu {
+            position: absolute; width: 75px; height: 75px; background: rgba(255,255,255,0.25);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: bold; color: white; font-size: 22px; pointer-events: auto; touch-action: none;
+        }
+        #btn-sol { bottom: 40px; left: 30px; }
+        #btn-sag { bottom: 40px; left: 120px; }
+        #btn-fren { bottom: 40px; right: 120px; background: rgba(231, 76, 60, 0.4); }
+        #btn-gaz { bottom: 40px; right: 30px; background: rgba(46, 204, 113, 0.4); }
+        
+        #btn-mobil-korna {
+            position: fixed; top: 200px; right: 20px; background: #e67e22; color: white;
+            border: 2px solid white; padding: 12px 20px; border-radius: 10px; font-weight: bold;
+            font-size: 16px; cursor: pointer; z-index: 15; display: none;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="giris-ekrani">
+        <h1>Otobüs Simülatörü</h1>
+        <button class="buton" onclick="cihazSec('pc')">💻 PC</button>
+        <button class="buton" onclick="cihazSec('mobil')">📱 Mobil</button>
+    </div>
+
+    <div id="gosterge-paneli">
+        <div id="hiz-metni">Hız: 0 km/h</div>
+        <div id="bakiye-alani">Bakiye: 1000 TL<div id="animasyonlu-para">-$500</div></div>
+        <div id="yakit-metni" style="color: #f39c12;">Yakıt: %100</div>
+        <div id="hasar-metni" style="color: #e74c3c;">Sağlık: %100</div>
+        <div id="memnuniyet-metni" style="color: #3498db;">Memnuniyet: %100</div>
+        <div id="tema-adi" style="font-size:13px; color:#aaa; margin-top:3px;">Tema: Şehir</div>
+        <div id="durum-mesaji">Durak bekleniyor...</div>
+    </div>
+
+    <div id="benzin-uyarisi">
+        benzin azalıyor lütfen benzinikten benzin alın
+    </div>
+
+    <div id="arac-kontrolleri">
+        <button id="btn-far" class="arac-btn" onclick="farToggle()">FAR (L)</button>
+        <button id="btn-dortlu" class="arac-btn" onclick="dortluToggle()">DÖRTLÜ (K)</button>
+        <button id="btn-korna" class="arac-btn" onclick="kornaCal()">KORNA (H)</button>
+    </div>
+
+    <button id="btn-mobil-korna" onclick="kornaCal()">KORNA 🔔</button>
+
+    <div id="harita-ust-yazi">GPS</div>
+    <div id="harita-konteyner">
+        <canvas id="harita-canvas" width="140" height="140"></canvas>
+    </div>
+
+    <!-- Asistan Paneli -->
+    <div id="asistan-paneli">
+        <div class="asistan-baslik">🤖 Asistan Jarvis</div>
+        <div id="asistan-hava-durumu">Hava: Güneşli-Bulutlu</div>
+        <div id="asistan-uyari-alani" class="asistan-uyari">Sorun yok yola devam</div>
+        <div id="asistan-sayac" style="font-size:11px; color:#aaa; margin-top:3px;">Hava değişimi: 30s</div>
+    </div>
+
+    <div id="tepki-ekrani">👍</div>
+
+    <div id="mobil-arayuz">
+        <div id="btn-sol" class="kontrol-butonu">←</div>
+        <div id="btn-sag" class="kontrol-butonu">→</div>
+        <div id="btn-fren" class="kontrol-butonu">F</div>
+        <div id="btn-gaz" class="kontrol-butonu">G</div>
+    </div>
+
+    <script>
+        let sahne, kamera, renderer, haritaCtx, haritaCanvas;
+        let oyuncuOtobus, yolParcalari = [], trafikAraclari = [];
+        let onTekerlekSol, onTekerlekSag; 
+        let kontroller = { ileri: false, geri: false, sol: false, sag: false };
+        let oyunHizi = 0;
+        const maksimumHiz = 1.0;
+        let bakiye = 1000, hasar = 100, memnuniyet = 100, yakit = 100;
+        
+        let farlarAcik = false, dortlulerAcik = false, dortluZaman = 0;
+        let onFarMateryali, arkaFarMateryali;
+
+        let aktifDurak = null, durakTipi = 1, sonrakiDurakZ = null;
+        let duraktaBekliyor = false, durakZamanlayici = 0;
+        let durakYolculariGrup = new THREE.Group();
+
+        let aktifBenzinlik = null, sonrakiBenzinlikZ = -300;
+        let benzinDoluyor = false;
+
+        let sonrakiYolZ = 0;
+        const parcaUzunlugu = 60;
+        
+        let mevcutBiyom = "sehir"; 
+        const biyomlar = ["sehir", "orman", "kopru"];
+        let biyomIndex = 0;
+
+        let mevcutHava = "gunesli-bulutlu"; 
+        const havaDurumlari = ["gunesli-bulutlu", "kar", "yagmurlu"];
+        let havaIndex = 0;
+        let havaKalanSüre = 30;
+        let yagisParçaciklari;
+        let bulutlarGrup;
+
+        let audioCtx = null;
+
+        function cihazSec(mod) {
+            document.getElementById('giris-ekrani').style.display = 'none';
+            if (mod === 'mobil') {
+                document.getElementById('mobil-arayuz').style.display = 'block';
+                document.getElementById('btn-mobil-korna').style.display = 'block';
+                mobilKontrolleriniTanimla();
+            } else {
+                pcKontrolleriniTanimla();
+            }
+            oyunuBaslat();
+        }
+
+        function kornaCal() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const osc1 = audioCtx.createOscillator();
+            const osc2 = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            osc1.type = 'sawtooth';
+            osc1.frequency.setValueAtTime(380, audioCtx.currentTime); 
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(385, audioCtx.currentTime); 
+
+            gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+
+            osc1.connect(gainNode);
+            osc2.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            osc1.start(); osc2.start();
+            osc1.stop(audioCtx.currentTime + 0.35);
+            osc2.stop(audioCtx.currentTime + 0.35);
+        }
+
+        function oyunuBaslat() {
+            haritaCanvas = document.getElementById('harita-canvas');
+            haritaCtx = haritaCanvas.getContext('2d');
+
+            sahne = new THREE.Scene();
+            sahne.background = new THREE.Color(0xccccff); 
+            sahne.fog = new THREE.FogExp2(0xccccff, 0.005);
+
+            kamera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const ortamIsigi = new THREE.AmbientLight(0xffffff, 0.65);
+            sahne.add(ortamIsigi);
+            const gunesIsigi = new THREE.DirectionalLight(0xffeedd, 0.5);
+            gunesIsigi.position.set(20, 60, 10);
+            sahne.add(gunesIsigi);
+
+            bulutlarGrup = new THREE.Group();
+            for(let b=0; b<15; b++) {
+                const bulutGeo = new THREE.SphereGeometry(3 + Math.random()*2, 8, 8);
+                const bulutMat = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1, transparent: true, opacity: 0.8});
+                const m = new THREE.Mesh(bulutGeo, bulutMat);
+                m.position.set(Math.random()*100 - 50, 25, -Math.random()*200);
+                bulutlarGrup.add(m);
+            }
+            sahne.add(bulutlarGrup);
+
+            const yagisGeo = new THREE.BufferGeometry();
+            const yagisSayisi = 800;
+            const konumlar = new Float32Array(yagisSayisi * 3);
+            for(let i=0; i<yagisSayisi*3; i+=3) {
+                konumlar[i] = Math.random() * 40 - 20;
+                konumlar[i+1] = Math.random() * 30;
+                konumlar[i+2] = Math.random() * 100 - 50;
+            }
+            yagisGeo.setAttribute('position', new THREE.BufferAttribute(konumlar, 3));
+            const yagisMat = new THREE.PointsMaterial({color: 0xffffff, size: 0.1, transparent: true, opacity: 0.6});
+            yagisParçaciklari = new THREE.Points(yagisGeo, yagisMat);
+            sahne.add(yagisParçaciklari);
+
+            const otobusGrup = new THREE.Group();
+            
+            const gövdeGeo = new THREE.BoxGeometry(2.3, 1.8, 7.2);
+            const gövdeMat = new THREE.MeshStandardMaterial({ color: 0x27ae60, roughness: 0.4 });
+            const gövde = new THREE.Mesh(gövdeGeo, gövdeMat);
+            gövde.position.y = 1.0;
+            otobusGrup.add(gövde);
+
+            const yanCamGeo = new THREE.BoxGeometry(2.34, 0.45, 5.8);
+            const camMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, transparent: true, opacity: 0.6, roughness: 0.1 });
+            const yanCamlar = new THREE.Mesh(yanCamGeo, camMat);
+            yanCamlar.position.set(0, 1.35, -0.2);
+            otobusGrup.add(yanCamlar);
+
+            const onCamGeo = new THREE.BoxGeometry(2.1, 0.7, 0.1);
+            const onCam = new THREE.Mesh(onCamGeo, camMat);
+            onCam.position.set(0, 1.25, -3.61);
+            otobusGrup.add(onCam);
+
+            const arkaCamGeo = new THREE.BoxGeometry(2.1, 0.6, 0.1);
+            const arkaCam = new THREE.Mesh(arkaCamGeo, camMat);
+            arkaCam.position.set(0, 1.3, 3.61);
+            otobusGrup.add(arkaCam);
+
+            const sunroofGeo = new THREE.BoxGeometry(1.4, 0.02, 2.2);
+            const sunroofMat = new THREE.MeshStandardMaterial({ color: 0x111122, roughness: 0.2 });
+            const sunroof = new THREE.Mesh(sunroofGeo, sunroofMat);
+            sunroof.position.set(0, 1.91, -0.5);
+            otobusGrup.add(sunroof);
+
+            const tekerGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.4, 24);
+            const tekerMat = new THREE.MeshStandardMaterial({ color: 0x111, roughness: 0.9 });
+            
+            onTekerlekSol = new THREE.Mesh(tekerGeo, tekerMat); onTekerlekSol.rotation.z = Math.PI / 2; onTekerlekSol.position.set(-1.12, 0.45, -2.3);
+            onTekerlekSag = new THREE.Mesh(tekerGeo, tekerMat); onTekerlekSag.rotation.z = Math.PI / 2; onTekerlekSag.position.set(1.12, 0.45, -2.3);
+            
+            const arkaTekerSol = new THREE.Mesh(tekerGeo, tekerMat); arkaTekerSol.rotation.z = Math.PI / 2; arkaTekerSol.position.set(-1.12, 0.45, 2.3);
+            const arkaTekerSag = new THREE.Mesh(tekerGeo, tekerMat); arkaTekerSag.rotation.z = Math.PI / 2; arkaTekerSag.position.set(1.12, 0.45, 2.3);
+            
+            otobusGrup.add(onTekerlekSol, onTekerlekSag, arkaTekerSol, arkaTekerSag);
+
+            const plakaGeo = new THREE.BoxGeometry(0.8, 0.2, 0.05);
+            const plakaMat = new THREE.MeshBasicMaterial({ color: 0xf1c40f }); 
+            const onPlaka = new THREE.Mesh(plakaGeo, plakaMat);
+            onPlaka.position.set(0, 0.3, -3.62);
+            const arkaPlaka = onPlaka.clone();
+            arkaPlaka.position.z = 3.62;
+            otobusGrup.add(onPlaka, arkaPlaka);
+
+            const farGeo = new THREE.SphereGeometry(0.15, 8, 8);
+            onFarMateryali = new THREE.MeshBasicMaterial({ color: 0x444444 }); 
+            const solFar = new THREE.Mesh(farGeo, onFarMateryali);
+            solFar.position.set(-0.8, 0.5, -3.61);
+            const sagFar = solFar.clone();
+            sagFar.position.x = 0.8;
+            otobusGrup.add(solFar, sagFar);
+
+            const stopGeo = new THREE.BoxGeometry(0.2, 0.15, 0.05);
+            arkaFarMateryali = new THREE.MeshBasicMaterial({ color: 0x440000 }); 
+            const solStop = new THREE.Mesh(stopGeo, arkaFarMateryali);
+            solStop.position.set(-0.9, 0.5, 3.61);
+            const sagStop = solStop.clone();
+            sagStop.position.x = 0.9;
+            otobusGrup.add(solStop, sagStop);
+
+            oyuncuOtobus = otobusGrup;
+            sahne.add(oyuncuOtobus);
+
+            for (let i = 0; i < 5; i++) {
+                yolParcasiUret();
+            }
+
+            setInterval(durakUret, 30000);
+            benzinlikUret();
+
+            setInterval(() => {
+                biyomIndex = (biyomIndex + 1) % biyomlar.length;
+                mevcutBiyom = biyomlar[biyomIndex];
+            }, 40000);
+
+            setInterval(() => {
+                havaKalanSüre--;
+                if(havaKalanSüre <= 0) {
+                    havaIndex = (havaIndex + 1) % havaDurumlari.length;
+                    mevcutHava = havaDurumlari[havaIndex];
+                    havaKalanSüre = 30;
+                }
+                
+                let sonrakiHavaIndex = (havaIndex + 1) % havaDurumlari.length;
+                let sonrakiHava = havaDurumlari[sonrakiHavaIndex];
+                let asistanMetni = "Yolculuk stabil, keyifli sürüşler";
+                if(sonrakiHava === "yagmurlu") asistanMetni = "Yağmur gelecek, hazırlıklı ol!";
+                if(sonrakiHava === "kar") asistanMetni = "Kar gelecek, yollar kayabilir!";
+                if(sonrakiHava === "gunesli-bulutlu") asistanMetni = "Güneş açacak, hava temizlenecek";
+
+                let havaTr = "Güneşli-Bulutlu";
+                if(mevcutHava === "kar") havaTr = "Karlı ❄️";
+                if(mevcutHava === "yagmurlu") havaTr = "Yağmurlu 🌧️";
+
+                document.getElementById('asistan-hava-durumu').innerText = "Hava: " + havaTr;
+                document.getElementById('asistan-uyari-alani').innerText = asistanMetni;
+                document.getElementById('asistan-sayac').innerText = `Hava değişimi: ${havaKalanSüre}s`;
+            }, 1000);
+
+            window.addEventListener('resize', pencereYenidenBoyutlandir);
+            animasyon();
+        }
+
+        function farToggle() {
+            farlarAcik = !farlarAcik;
+            document.getElementById('btn-far').classList.toggle('aktif', farlarAcik);
+            if(farlarAcik) {
+                onFarMateryali.color.setHex(0xffffff);
+                arkaFarMateryali.color.setHex(0xff0000);
+            } else {
+                onFarMateryali.color.setHex(0x444444);
+                arkaFarMateryali.color.setHex(0x440000);
+            }
+        }
+
+        function dortluToggle() {
+            dortlulerAcik = !dortlulerAcik;
+            document.getElementById('btn-dortlu').classList.toggle('aktif', dortlulerAcik);
+        }
+
+        function durakUret() {
+            if (mevcutBiyom === "kopru") return;
+
+            if (aktifDurak) sahne.remove(aktifDurak);
+            sahne.remove(durakYolculariGrup);
+            durakYolculariGrup = new THREE.Group();
+
+            sonrakiDurakZ = oyuncuOtobus.position.z - 140;
+
+            const durakGrup = new THREE.Group();
+            const zeminGeo = new THREE.BoxGeometry(3, 0.1, 7);
+            const zeminMat = new THREE.MeshStandardMaterial({ color: 0x777777 });
+            const zemin = new THREE.Mesh(zeminGeo, zeminMat);
+            durakGrup.add(zemin);
+
+            const tabelaGeo = new THREE.BoxGeometry(0.1, 3, 0.5);
+            const tabela = new THREE.Mesh(tabelaGeo, new THREE.MeshStandardMaterial({ color: 0x111 }));
+            tabela.position.set(1.2, 1.5, 0);
+            durakGrup.add(tabela);
+
+            if (durakTipi === 1) {
+                for (let i = 0; i < 3; i++) {
+                    const insanGrup = new THREE.Group();
+                    const kafa = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffdbac }));
+                    kafa.position.y = 1.4;
+                    const govde = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.8), new THREE.MeshBasicMaterial({ color: Math.random() * 0xffffff }));
+                    govde.position.y = 0.9;
+                    insanGrup.add(kafa, govde);
+                    insanGrup.position.set(6.5 + (Math.random() * 1.0 - 0.5), 0, sonrakiDurakZ + (i * 1.5 - 1.5));
+                    durakYolculariGrup.add(insanGrup);
+                }
+                sahne.add(durakYolculariGrup);
+            }
+
+            durakGrup.position.set(6.5, 0, sonrakiDurakZ);
+            sahne.add(durakGrup);
+            aktifDurak = durakGrup;
+            document.getElementById('durum-mesaji').innerText = "İleride yeni bir durak belirdi!";
+        }
+
+        function benzinlikUret() {
+            if (aktifBenzinlik) sahne.remove(aktifBenzinlik);
+            sonrakiBenzinlikZ = oyuncuOtobus.position.z - (350 + Math.random() * 250);
+
+            const bGrup = new THREE.Group();
+            const cati = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0xdd1111 }));
+            cati.position.set(11, 4.5, 0);
+            bGrup.add(cati);
+
+            const kolon1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 4.5), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+            kolon1.position.set(11, 2.25, -4);
+            const kolon2 = kolon1.clone();
+            kolon2.position.z = 4;
+            bGrup.add(kolon1, kolon2);
+
+            const pompa = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 2), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+            pompa.position.set(11, 0.9, 0);
+            bGrup.add(pompa);
+
+            const yesilAlanGeo = new THREE.PlaneGeometry(4, 8);
+            const yesilAlanMat = new THREE.MeshBasicMaterial({ color: 0x2ecc71, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+            const yesilAlan = new THREE.Mesh(yesilAlanGeo, yesilAlanMat);
+            yesilAlan.rotation.x = -Math.PI / 2;
+            yesilAlan.position.set(7.5, 0.02, 0); 
+            bGrup.add(yesilAlan);
+
+            bGrup.position.set(0, 0, sonrakiBenzinlikZ);
+            sahne.add(bGrup);
+            aktifBenzinlik = bGrup;
+        }
+
+        function yolParcasiUret() {
+            const parcaGrup = new THREE.Group();
+            const yolMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.8 });
+            const yol = new THREE.Mesh(new THREE.PlaneGeometry(16, parcaUzunlugu), yolMat);
+            yol.rotation.x = -Math.PI / 2;
+            parcaGrup.add(yol);
+
+            parcaGrup.position.x = 0;
+            parcaGrup.position.z = sonrakiYolZ;
+            sonrakiYolZ -= parcaUzunlugu;
+
+            if (mevcutBiyom === "sehir") {
+                const kaldirimSol = new THREE.Mesh(new THREE.PlaneGeometry(20, parcaUzunlugu), new THREE.MeshStandardMaterial({ color: 0x3a3a3a }));
+                kaldirimSol.rotation.x = -Math.PI / 2;
+                kaldirimSol.position.set(-18, 0.01, 0);
+                const kaldirimSag = kaldirimSol.clone();
+                kaldirimSag.position.x = 18;
+                parcaGrup.add(kaldirimSol, kaldirimSag);
+
+                for (let i = -1; i <= 1; i += 2) {
+                    const bBoy = 15 + Math.random() * 20;
+                    const bina = new THREE.Mesh(new THREE.BoxGeometry(8, bBoy, 8), new THREE.MeshStandardMaterial({ color: Math.random() * 0xaaaaaa }));
+                    bina.position.set(i * 16, bBoy / 2, Math.random() * parcaUzunlugu - parcaUzunlugu / 2);
+                    parcaGrup.add(bina);
+                }
+            } else if (mevcutBiyom === "orman") {
+                const zeminSol = new THREE.Mesh(new THREE.PlaneGeometry(40, parcaUzunlugu), new THREE.MeshStandardMaterial({ color: 0x4a2f13, roughness: 0.9 }));
+                zeminSol.rotation.x = -Math.PI / 2;
+                zeminSol.position.set(-28, 0.01, 0);
+                const zeminSag = zeminSol.clone();
+                zeminSag.position.x = 28;
+                parcaGrup.add(zeminSol, zeminSag);
+
+                for (let i = 0; i < 12; i++) {
+                    const agac = new THREE.Group();
+                    const gövde = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.3, 2), new THREE.MeshStandardMaterial({ color: 0x3a1f05 }));
+                    gövde.position.y = 1;
+                    const yaprak = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 8), new THREE.MeshStandardMaterial({ color: 0x154f15 }));
+                    yaprak.position.y = 3;
+                    agac.add(gövde, yaprak);
+                    agac.position.set((Math.random() > 0.5 ? 1 : -1) * 12, 0, Math.random() * parcaUzunlugu - parcaUzunlugu / 2);
+                    parcaGrup.add(agac);
+                }
+            } else if (mevcutBiyom === "kopru") {
+                const denizGeo = new THREE.PlaneGeometry(120, parcaUzunlugu);
+                const denizMat = new THREE.MeshStandardMaterial({ color: 0x1a446c, roughness: 0.3 });
+                const deniz = new THREE.Mesh(denizGeo, denizMat);
+                deniz.rotation.x = -Math.PI / 2;
+                deniz.position.set(0, -6.0, 0);
+                parcaGrup.add(deniz);
+
+                const korkulukGeo = new THREE.BoxGeometry(0.3, 1.4, parcaUzunlugu);
+                const metalMat = new THREE.MeshStandardMaterial({ color: 0x888a8c, metalness: 0.8, roughness: 0.2 });
+                
+                const korkulukSol = new THREE.Mesh(korkulukGeo, metalMat);
+                korkulukSol.position.set(-8.2, 0.7, 0);
+                const korkulukSag = new THREE.Mesh(korkulukGeo, metalMat);
+                korkulukSag.position.set(8.2, 0.7, 0);
+                parcaGrup.add(korkulukSol, korkulukSag);
+
+                for (let j = -parcaUzunlugu/2; j <= parcaUzunlugu/2; j += 20) {
+                    const kolonGeo = new THREE.CylinderGeometry(0.4, 0.4, 12);
+                    const kolonSol = new THREE.Mesh(kolonGeo, metalMat);
+                    kolonSol.position.set(-8.2, -3, j);
+                    const kolonSag = kolonSol.clone();
+                    kolonSag.position.x = 8.2;
+                    parcaGrup.add(kolonSol, kolonSag);
+                }
+            }
+
+            const aracSayisi = mevcutBiyom === "kopru" ? 3 : 2; 
+            for(let t = 0; t < aracSayisi; t++) {
+                if (Math.random() > 0.2) trafikAraciEkle(parcaGrup, t);
+            }
+
+            parcaGrup.userData = { tema: mevcutBiyom };
+            sahne.add(parcaGrup);
+            yolParcalari.push(parcaGrup);
+        }
+
+        function trafikAraciEkle(parcaGrup, sira) {
+            const taGrup = new THREE.Group();
+            
+            const taGövde = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.8, 3.8), new THREE.MeshStandardMaterial({ color: Math.random() * 0xffffff }));
+            taGövde.position.y = 0.4;
+            taGrup.add(taGövde);
+
+            const camMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, roughness: 0.1 });
+            const taCam = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.45, 2.0), camMat);
+            taCam.position.set(0, 0.85, -0.2);
+            taGrup.add(taCam);
+
+            const surucuGrup = new THREE.Group();
+            const kafa = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffcc99 }));
+            kafa.position.set(0.3, 0.85, -0.4); 
+            const govde = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.35), new THREE.MeshBasicMaterial({ color: 0x334499 }));
+            govde.position.set(0.3, 0.65, -0.4);
+            surucuGrup.add(kafa, govde);
+            taGrup.add(surucuGrup);
+
+            const tekerGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.25, 12);
+            const tekerMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+            const tKonumlari = [
+                [-1.0, 0.3, -1.1], [1.0, 0.3, -1.1],
+                [-1.0, 0.3, 1.1], [1.0, 0.3, 1.1]
+            ];
+            tKonumlari.forEach(pos => {
+                const tMesh = new THREE.Mesh(tekerGeo, tekerMat);
+                tMesh.rotation.z = Math.PI / 2;
+                tMesh.position.set(pos[0], pos[1], pos[2]);
+                taGrup.add(tMesh);
+            });
+
+            const seritler = [-5, -1.8, 1.8, 5];
+            const secilenSerit = seritler[Math.floor(Math.random() * seritler.length)];
+            
+            // Araçlar önümüzde doğacak şekilde ayarlandı
+            const zOfset = parcaGrup.position.z - (Math.random() * 30 + 10);
+            
+            taGrup.position.set(secilenSerit, 0, zOfset);
+            
+            // Kendi yönümüzde gitmesi için hızı rastgele pozitif/yavaş yapıldı
+            taGrup.userData = { 
+                genislik: 1.9, 
+                uzunluk: 3.8, 
+                hiz: 0.15 + Math.random() * 0.15, // Bizden daha yavaş ileri doğru akarlar
+                tekerlekler: taGrup.children.slice(3, 7) 
+            };
+
+            sahne.add(taGrup);
+            trafikAraclari.push(taGrup);
+        }
+
+        function bakiyeDusev() {
+            bakiye -= 500;
+            document.getElementById('bakiye-alani').innerHTML = `Bakiye: ${bakiye} TL <div id="animasyonlu-para">-$500</div>`;
+            const animPara = document.getElementById('animasyonlu-para');
+            animPara.style.opacity = '1';
+            setTimeout(() => animPara.style.opacity = '0', 3000);
+        }
+
+        function bakiyeEkle() {
+            bakiye += 500;
+            document.getElementById('bakiye-alani').innerHTML = `Bakiye: ${bakiye} TL <div id="animasyonlu-para" style="color:#2ecc71">+$500</div>`;
+            const animPara = document.getElementById('animasyonlu-para');
+            animPara.style.opacity = '1';
+            setTimeout(() => animPara.style.opacity = '0', 3000);
+        }
+
+        function tepkiGoster(tip) {
+            const tepkiEl = document.getElementById('tepki-ekrani');
+            if (tip === 'like') {
+                tepkiEl.innerText = '👍';
+                memnuniyet = Math.min(memnuniyet + 10, 100);
+            } else if (tip === 'crash') {
+                tepkiEl.innerText = '💥';
+                memnuniyet = Math.max(memnuniyet - 15, 0);
+            }
+            tepkiEl.style.opacity = '1';
+            tepkiEl.style.transform = 'translate(-50%, -50%) scale(1.3)';
+            setTimeout(() => {
+                tepkiEl.style.opacity = '0';
+                tepkiEl.style.transform = 'translate(-50%, -50%) scale(1.0)';
+            }, 1200);
+        }
+
+        function durakMekanigiGuncelle() {
+            if (sonrakiDurakZ === null) return;
+            const mesafeZ = oyuncuOtobus.position.z - sonrakiDurakZ;
+
+            if (Math.abs(mesafeZ) < 6 && oyunHizi < 0.08 && Math.abs(oyuncuOtobus.position.x - 6.5) < 3.5) {
+                if (!duraktaBekliyor) {
+                    duraktaBekliyor = true;
+                    oyunHizi = 0;
+                    durakZamanlayici = 0;
+                }
+
+                durakZamanlayici += 1;
+                if (durakZamanlayici < 80) {
+                    document.getElementById('durum-mesaji').innerText = durakTipi === 1 ? "Kapılar açıldı, yolcular biniyor..." : "Kapılar açıldı, yolcular iniyor...";
+                    if(durakTipi === 1 && durakYolculariGrup) {
+                        durakYolculariGrup.position.y -= 0.02; 
+                    }
+                } else {
+                    duraktaBekliyor = false;
+                    if (durakTipi === 1) {
+                        durakTipi = 2;
+                        tepkiGoster('like');
+                    } else {
+                        durakTipi = 1;
+                        bakiyeEkle();
+                        tepkiGoster('like');
+                    }
+                    if (aktifDurak) sahne.remove(aktifDurak);
+                    sahne.remove(durakYolculariGrup);
+                    sonrakiDurakZ = null;
+                    document.getElementById('durum-mesaji').innerText = "Sonraki durak bekleniyor...";
+                }
+            }
+        }
+
+        function benzinlikMekanigiGuncelle() {
+            if (aktifBenzinlik === null) return;
+            const bMesafeZ = oyuncuOtobus.position.z - sonrakiBenzinlikZ;
+
+            if (Math.abs(bMesafeZ) < 5 && Math.abs(oyuncuOtobus.position.x - 7.5) < 2.5 && oyunHizi < 0.1) {
+                if (yakit < 100) {
+                    benzinDoluyor = true;
+                    yakit = Math.min(yakit + 0.5, 100);
+                    document.getElementById('durum-mesaji').innerText = "Yakıt dolduruluyor... ⛽";
+                    
+                    if (yakit >= 100) {
+                        benzinDoluyor = false;
+                        bakiyeDusev();
+                        document.getElementById('durum-mesaji').innerText = "Yakıt tamamen doldu! -500 TL";
+                    }
+                }
+            } else {
+                if(benzinDoluyor) benzinDoluyor = false;
+            }
+
+            if (bMesafeZ > 80) {
+                benzinlikUret();
+            }
+        }
+
+        function carpismaKontrolü() {
+            const otobusX = oyuncuOtobus.position.x;
+            const otobusZ = oyuncuOtobus.position.z;
+            const oYariGenislik = 2.3 / 2;
+            const oYariUzunluk = 7.2 / 2;
+
+            for (let i = 0; i < trafikAraclari.length; i++) {
+                const arac = trafikAraclari[i];
+                const aracX = arac.position.x;
+                const aracZ = arac.position.z;
+                const aYariGenislik = arac.userData.genislik / 2;
+                const aYariUzunluk = arac.userData.uzunluk / 2;
+
+                if (Math.abs(otobusX - aracX) < (oYariGenislik + aYariGenislik) &&
+                    Math.abs(otobusZ - aracZ) < (oYariUzunluk + aYariUzunluk)) {
+                    
+                    oyunHizi = oyunHizi * 0.2; 
+                    hasar = Math.max(hasar - 10, 0);
+                    tepkiGoster('crash');
+                    document.getElementById('durum-mesaji').innerText = "Öndeki araca çarptın!";
+                    
+                    arac.position.z -= 4; // İleri fırlat
+                }
+            }
+        }
+
+        function haritaCiz() {
+            haritaCtx.clearRect(0, 0, 140, 140);
+            
+            if(mevcutBiyom === "kopru") {
+                haritaCtx.fillStyle = '#1a446c'; 
+                haritaCtx.fillRect(0,0,140,140);
+                haritaCtx.fillStyle = '#555555'; 
+                haritaCtx.fillRect(58, 0, 24, 140);
+            } else if (mevcutBiyom === "orman") {
+                haritaCtx.fillStyle = '#1e3f20'; 
+                haritaCtx.fillRect(0,0,140,140);
+                haritaCtx.fillStyle = '#333333'; 
+                haritaCtx.fillRect(50, 0, 40, 140);
+            } else {
+                haritaCtx.fillStyle = '#222222'; 
+                haritaCtx.fillRect(45, 0, 50, 140);
+            }
+            
+            haritaCtx.strokeStyle = '#ffffff';
+            haritaCtx.setLineDash([4, 4]);
+            haritaCtx.beginPath();
+            haritaCtx.moveTo(70, 0);
+            haritaCtx.lineTo(70, 140);
+            haritaCtx.stroke();
+            haritaCtx.setLineDash([]); 
+
+            haritaCtx.fillStyle = '#27ae60';
+            haritaCtx.beginPath();
+            haritaCtx.arc(70, 70, 5, 0, Math.PI * 2);
+            haritaCtx.fill();
+
+            if (sonrakiDurakZ !== null && mevcutBiyom !== "kopru") {
+                const bağılZ = (sonrakiDurakZ - oyuncuOtobus.position.z) * 0.4;
+                const bağılX = (6.5 - oyuncuOtobus.position.x) * 0.4;
+                let dx = 70 + bağılX, dy = 70 + bağılZ;
+                if (dy >= 0 && dy <= 140) {
+                    haritaCtx.fillStyle = durakTipi === 1 ? '#00ff00' : '#00ffff';
+                    haritaCtx.beginPath(); haritaCtx.arc(dx, dy, 4, 0, Math.PI * 2); haritaCtx.fill();
+                }
+            }
+
+            if (sonrakiBenzinlikZ !== null) {
+                const bBağılZ = (sonrakiBenzinlikZ - oyuncuOtobus.position.z) * 0.4;
+                const bBağılX = (7.5 - oyuncuOtobus.position.x) * 0.4;
+                let bdx = 70 + bBağılX, bdy = 70 + bBağılZ;
+                if (bdy >= 0 && bdy <= 140) {
+                    haritaCtx.fillStyle = '#e67e22';
+                    haritaCtx.beginPath(); haritaCtx.arc(bdx, bdy, 4, 0, Math.PI * 2); haritaCtx.fill();
+                }
+            }
+        }
+
+        function pcKontrolleriniTanimla() {
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowUp' || e.key === 'w') kontroller.ileri = true;
+                if (e.key === 'ArrowDown' || e.key === 's') kontroller.geri = true;
+                if (e.key === 'ArrowLeft' || e.key === 'a') kontroller.sol = true;
+                if (e.key === 'ArrowRight' || e.key === 'd') kontroller.sag = true;
+                if (e.key === 'l' || e.key === 'L') farToggle();
+                if (e.key === 'k' || e.key === 'K') dortluToggle();
+                if (e.key === 'h' || e.key === 'H') kornaCal();
+            });
+            window.addEventListener('keyup', (e) => {
+                if (e.key === 'ArrowUp' || e.key === 'w') kontroller.ileri = false;
+                if (e.key === 'ArrowDown' || e.key === 's') kontroller.geri = false;
+                if (e.key === 'ArrowLeft' || e.key === 'a') kontroller.sol = false;
+                if (e.key === 'ArrowRight' || e.key === 'd') kontroller.sag = false;
+            });
+        }
+
+        function mobilKontrolleriniTanimla() {
+            const butonlar = [
+                { id: 'btn-sol', aksiyon: 'sol' }, { id: 'btn-sag', aksiyon: 'sag' },
+                { id: 'btn-gaz', aksiyon: 'ileri' }, { id: 'btn-fren', aksiyon: 'geri' }
+            ];
+            butonlar.forEach(btn => {
+                const el = document.getElementById(btn.id);
+                el.addEventListener('touchstart', (e) => { e.preventDefault(); kontroller[btn.aksiyon] = true; });
+                el.addEventListener('touchend', () => kontroller[btn.aksiyon] = false);
+            });
+        }
+
+        function pencereYenidenBoyutlandir() {
+            kamera.aspect = window.innerWidth / window.innerHeight;
+            kamera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animasyon() {
+            requestAnimationFrame(animasyon);
+
+            let hedefTekerAcisi = 0;
+            let hedefKasaYatisi = 0;
+
+            if (!duraktaBekliyor && !benzinDoluyor) {
+                if (kontroller.ileri && yakit > 0) {
+                    oyunHizi = Math.min(oyunHizi + 0.012, maksimumHiz);
+                    yakit = Math.max(yakit - 0.005, 0);
+                } else if (kontroller.geri) {
+                    oyunHizi = Math.max(oyunHizi - 0.025, -maksimumHiz / 2);
+                } else {
+                    oyunHizi *= 0.96;
+                }
+                
+                if (kontroller.sol) {
+                    oyuncuOtobus.position.x -= 0.07 * (oyunHizi / maksimumHiz + 0.3);
+                    hedefTekerAcisi = 0.35; 
+                    hedefKasaYatisi = 0.04; 
+                }
+                if (kontroller.sag) {
+                    oyuncuOtobus.position.x += 0.07 * (oyunHizi / maksimumHiz + 0.3);
+                    hedefTekerAcisi = -0.35; 
+                    hedefKasaYatisi = -0.04;
+                }
+            } else {
+                oyunHizi = 0;
+            }
+
+            onTekerlekSol.rotation.y += (hedefTekerAcisi - onTekerlekSol.rotation.y) * 0.1;
+            onTekerlekSag.rotation.y += (hedefTekerAcisi - onTekerlekSag.rotation.y) * 0.1;
+            oyuncuOtobus.rotation.z += (hedefKasaYatisi - oyuncuOtobus.rotation.z) * 0.1;
+
+            onTekerlekSol.rotation.x += oyunHizi * 0.5;
+            onTekerlekSag.rotation.x += oyunHizi * 0.5;
+
+            oyuncuOtobus.position.x = Math.max(Math.min(oyuncuOtobus.position.x, 7.5), -7.5);
+            oyuncuOtobus.position.z -= oyunHizi;
+
+            // Trafikteki araçların aynı yönde (ileriye -z) akması sağlandı
+            trafikAraclari.forEach(arac => {
+                arac.position.z -= arac.userData.hiz; // İleri doğru hareket
+                if(arac.userData.tekerlekler) {
+                    arac.userData.tekerlekler.forEach(t => {
+                        t.rotation.x += arac.userData.hiz * 0.5;
+                    });
+                }
+            });
+
+            const konumOzelligi = yagisParçaciklari.geometry.attributes.position;
+            if (mevcutHava === "gunesli-bulutlu") {
+                sahne.background.setHex(0xccccff);
+                sahne.fog.color.setHex(0xccccff);
+                bulutlarGrup.visible = true;
+                yagisParçaciklari.visible = false;
+            } else if (mevcutHava === "kar") {
+                sahne.background.setHex(0xeeeeee);
+                sahne.fog.color.setHex(0xeeeeee);
+                bulutlarGrup.visible = true;
+                yagisParçaciklari.visible = true;
+                yagisParçaciklari.material.color.setHex(0xffffff); 
+                
+                for (let i = 1; i < konumOzelligi.count * 3; i += 3) {
+                    konumOzelligi.array[i] -= 0.05; 
+                    if (konumOzelligi.array[i] < 0) konumOzelligi.array[i] = 30;
+                }
+                konumOzelligi.needsUpdate = true;
+            } else if (mevcutHava === "yagmurlu") {
+                sahne.background.setHex(0x556677);
+                sahne.fog.color.setHex(0x556677);
+                bulutlarGrup.visible = true;
+                yagisParçaciklari.visible = true;
+                yagisParçaciklari.material.color.setHex(0x99bbff); 
+                
+                for (let i = 1; i < konumOzelligi.count * 3; i += 3) {
+                    konumOzelligi.array[i] -= 0.25; 
+                    if (konumOzelligi.array[i] < 0) konumOzelligi.array[i] = 30;
+                }
+                konumOzelligi.needsUpdate = true;
+            }
+
+            yagisParçaciklari.position.z = oyuncuOtobus.position.z;
+            bulutlarGrup.position.z = oyuncuOtobus.position.z;
+
+            const uyariKutusu = document.getElementById('benzin-uyarisi');
+            if (yakit <= 25 && yakit > 0) {
+                uyariKutusu.style.display = 'block';
+            } else {
+                uyariKutusu.style.display = 'none';
+            }
+
+            if (dortluZaman % 20 === 0 && dortlulerAcik) {
+                const yaniyor = onFarMateryali.color.getHex() === 0xffaa00;
+                onFarMateryali.color.setHex(yaniyor ? (farlarAcik ? 0xffffff : 0x444444) : 0xffaa00);
+                arkaFarMateryali.color.setHex(yaniyor ? (farlarAcik ? 0xff0000 : 0x440000) : 0xffaa00);
+            }
+
+            carpismaKontrolü();
+            durakMekanigiGuncelle();
+            benzinlikMekanigiGuncelle();
+            haritaCiz();
+
+            kamera.position.set(oyuncuOtobus.position.x, oyuncuOtobus.position.y + 3.8, oyuncuOtobus.position.z + 9.5);
+            kamera.lookAt(new THREE.Vector3(oyuncuOtobus.position.x, oyuncuOtobus.position.y + 1, oyuncuOtobus.position.z - 12));
+
+            if (yolParcalari.length > 0 && oyuncuOtobus.position.z < yolParcalari[0].position.z - parcaUzunlugu) {
+                const eskiParca = yolParcalari.shift();
+                sahne.remove(eskiParca);
+                yolParcasiUret();
+            }
+
+            // Arkamızda kalan araçları temizleme mesafesi güncellendi
+            if (trafikAraclari.length > 0 && trafikAraclari[0].position.z > oyuncuOtobus.position.z + 40) {
+                const eskiArac = trafikAraclari.shift();
+                sahne.remove(eskiArac);
+            }
+
+            let biyomTr = "Şehir";
+            if (mevcutBiyom === "orman") biyomTr = "Ağaçlı Yol (Orman)";
+            if (mevcutBiyom === "kopru") biyomTr = "Deniz Üstü Metal Köprü";
+            document.getElementById('tema-adi').innerText = "Tema: " + biyomTr;
+
+            document.getElementById('hiz-metni').innerText = `Hız: ${Math.round(oyunHizi * 95)} km/h`;
+            document.getElementById('yakit-metni').innerText = `Yakıt: %${Math.round(yakit)}`;
+            document.getElementById('hasar-metni').innerText = `Sağlık: %${Math.round(hasar)}`;
+            document.getElementById('memnuniyet-metni').innerText = `Memnuniyet: %${memnuniyet}`;
+
+            renderer.render(sahne, kamera);
+        }
+    </script>
+</body>
+</html>
